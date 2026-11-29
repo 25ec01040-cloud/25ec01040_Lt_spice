@@ -1,0 +1,56 @@
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Load the Excel data
+data = pd.read_excel(r'C:\Users\NIRANJAN\Downloads\LTSPICE\q3_id_vgs_p.xlsx')
+
+print(data.columns)
+
+# Get the different gate voltages
+gate_voltages = sorted(data['V_GS (V)'].unique())
+
+# Plot 1: Output characteristics
+plt.figure(figsize=(10, 6))
+
+for voltage in gate_voltages:
+    rows = data[data['V_GS (V)'] == voltage]
+    rows = rows.sort_values('V_DS (V)')
+
+    plt.plot(rows['V_DS (V)'], rows['I_D (mA)'],
+             label=f'VGS = {voltage} V', linewidth=1)
+
+plt.title('MOSFET Output Characteristics')
+plt.xlabel('Drain-to-Source Voltage (V)')
+plt.ylabel('Drain Current (mA)')
+plt.legend(title='Gate Voltage')
+plt.grid(True, linestyle='--', alpha=0.6)
+plt.tight_layout()
+plt.savefig('q3_id_vds.png', dpi=300)
+
+
+# Plot 2: Output conductance
+plt.figure(figsize=(10, 6))
+
+for voltage in gate_voltages:
+    rows = data[data['V_GS (V)'] == voltage]
+    rows = rows.sort_values('V_DS (V)')
+
+    vds = rows['V_DS (V)'].to_numpy()
+    current = rows['I_D (mA)'].to_numpy()
+
+    conductance = np.gradient(current, vds)
+
+    plt.plot(vds, conductance,
+             label=f'VGS = {voltage} V', linewidth=1)
+
+plt.title('MOSFET Output Conductance')
+plt.xlabel('Drain-to-Source Voltage (V)')
+plt.ylabel('Output Conductance (mS)')
+plt.legend(title='Gate Voltage')
+plt.grid(True, linestyle='--', alpha=0.6)
+plt.tight_layout()
+plt.savefig('s3_outconductance.png', dpi=300)
+
+plt.show()
