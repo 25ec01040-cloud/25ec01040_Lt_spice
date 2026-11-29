@@ -1,0 +1,49 @@
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+data = pd.read_excel(r'C:\Users\NIRANJAN\Downloads\LTSPICE\s2_id_vgs_p.xlsx')
+
+print(data.columns)
+
+fig, plots = plt.subplots(1, 2, figsize=(11, 4.2))
+
+for voltage, part in data.groupby('V_DS (V)'):
+
+    part = part.sort_values(by='V_GS (V)')
+
+    x = part['V_GS (V)'].to_numpy()
+    y = part['I_D (mA)'].to_numpy()
+
+    slope_values = np.gradient(y, x)
+
+    peak = np.argmax(slope_values)
+
+    start = max(0, peak - 3)
+    end = min(len(x), peak + 4)
+
+    slope, intercept = np.polyfit(x[start:end], y[start:end], 1)
+
+    threshold = -intercept / slope
+
+    print(f"For V_DS = {voltage} V, Estimated V_T = {threshold:.3f} V")
+
+    plots[0].plot(x, y, label=f'$V_{{DS}}$ = {voltage} V')
+    plots[1].plot(x, np.log10(y), label=f'$V_{{DS}}$ = {voltage} V')
+
+plots[0].set_title('Transfer Characteristics - Linear', fontweight='bold')
+plots[0].set_xlabel('$V_{GS}$ (V)')
+plots[0].set_ylabel('$I_D$ (mA)')
+
+plots[1].set_title('Transfer Characteristics - Logarithmic', fontweight='bold')
+plots[1].set_xlabel('$V_{GS}$ (V)')
+plots[1].set_ylabel('$\\log_{10}(I_D)$ (mA)')
+
+for graph in plots:
+    graph.grid(True, linestyle='--', alpha=0.6)
+    graph.legend(fontsize=9)
+
+plt.tight_layout()
+plt.savefig('s2.png', dpi=300)
+plt.show()
