@@ -1,0 +1,64 @@
+import pandas as pd,numpy as np ,matplotlib.pyplot as plt
+
+dft =pd.read_excel(r'C:\Users\NIRANJAN\Downloads\LTSPICE\q5_id_vgs_toxe.xlsx')
+df =pd.read_excel(r'C:\Users\NIRANJAN\Downloads\LTSPICE\q5_id_vgs_toxe.xlsx')
+print(dft.columns)
+print(df.columns)
+
+# TOXE column = the column that is not VGS / VDS / ID
+P1=[c for c in dft.columns if c not in ('V_GS (V)','V_DS (V)','I_D (A)')][0]
+P2=[c for c in df.columns if c not in ('V_GS (V)','V_DS (V)','I_D (A)')][0]
+# if LTspice exported TOXE in metres (e.g. 1.85e-9), show it in nm
+sc=1e9 if dft[P1].abs().max()<1e-3 else 1.0
+
+vds_used = dft['V_DS (V)'].iloc[(dft['V_DS (V)']-0.4).abs().argmin()]
+vgs_used = df['V_GS (V)'].iloc[(df['V_GS (V)']-1.1).abs().argmin()]
+print("ID-VG file: using VDS =", vds_used, "| unique VGS points:", dft['V_GS (V)'].nunique())
+print("ID-VD file: using VGS =", vgs_used, "| unique VDS points:", df['V_DS (V)'].nunique())
+
+dft = dft[np.isclose(dft['V_DS (V)'], vds_used)]
+df = df[np.isclose(df['V_GS (V)'], vgs_used)]
+
+print("ID-VG rows after filter:", len(dft))
+print("ID-VD rows after filter:", len(df))
+
+fig, ax=plt.subplots(1,2,figsize=(14,6))
+
+for TOXE, g in dft.groupby(P1):
+    g=g.sort_values('V_GS (V)').drop_duplicates('V_GS (V)')
+    vg=g['V_GS (V)'].values
+    i=np.abs(g['I_D (A)'].values)
+    lab=f'TOXE={TOXE*sc:g} nm'
+    if len(vg)<5:
+        print(f"{lab}: only {len(vg)} point(s), skipped (check the ID-VG export)")
+        continue
+
+    gm=np.gradient(i,vg)
+    idx_max=np.argmax(gm)
+    lo=max(idx_max-3,0)
+    slope,intercept=np.polyfit(vg[lo:idx_max+4],i[lo:idx_max+4],1)
+    v_t=-intercept/slope
+    ion=np.interp(1.1,vg,i)
+    ioff=np.interp(0,vg,i)
+    print(f"{lab}: VT={v_t:.3f} V, ION={ion:.3e} A, IOFF={ioff:.3e} A")
+
+    ax[0].semilogy(vg,np.maximum(i,1e-16),linewidth=1.5,label=lab)
+
+ax[0].set_title(f'$I_D$-$V_{{GS}}$ (log), $V_{{DS}}$={vds_used:g} V',fontweight='bold')
+ax[0].set_xlabel('$V_{GS}$ (V)')
+ax[0].set_ylabel('$I_D$ (A)')
+ax[0].grid(True,linestyle='--',alpha=0.6)
+ax[0].legend(fontsize=9)
+
+for TOXE,group in df.groupby(P2):
+    group=group.sort_values('V_DS (V)')
+    ax[1].plot(group['V_DS (V)'],np.abs(group['I_D (A)']),linewidth=1.5,label=f'TOXE={TOXE*sc:g} nm')
+ax[1].set_title(f'$I_D$-$V_{{DS}}$, $V_{{GS}}$={vgs_used:g} V',fontsize=14,fontweight='bold')
+ax[1].set_xlabel('$V_{DS}$ (V)',fontsize=12)
+ax[1].set_ylabel('$I_D$ (A)',fontsize=12)
+ax[1].legend(fontsize=10)
+ax[1].grid(True,linestyle='--',alpha=0.6)
+
+plt.tight_layout()
+plt.savefig('q5TOXE_id_vgs_id_vds.png',dpi=300)
+plt.show()

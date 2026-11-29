@@ -1,0 +1,56 @@
+import pandas as pd,numpy as np ,matplotlib.pyplot as plt
+
+dft =pd.read_excel(r'C:\Users\NIRANJAN\Downloads\LTSPICE\Q5_id_vgs_rdsw.xlsx')
+
+df =pd.read_excel(r'C:\Users\NIRANJAN\Downloads\LTSPICE\Q5_id_vgs_rdsw.xlsx')
+# pick the bias values closest to the handout ones
+vds_used = dft['V_DS (V)'].iloc[(dft['V_DS (V)']-0.4).abs().argmin()]
+vgs_used = df['V_GS (V)'].iloc[(df['V_GS (V)']-1.1).abs().argmin()]
+print("ID-VG file: using VDS =", vds_used, "| unique VGS points:", dft['V_GS (V)'].nunique())
+print("ID-VD file: using VGS =", vgs_used, "| unique VDS points:", df['V_DS (V)'].nunique())
+
+dft = dft[np.isclose(dft['V_DS (V)'], vds_used)]
+df = df[np.isclose(df['V_GS (V)'], vgs_used)]
+
+fig, ax=plt.subplots(1,3,figsize=(18,6))
+
+for RDSW, g in dft.groupby('RDSW (ohm.um)'):
+    g=g.sort_values('V_GS (V)').drop_duplicates('V_GS (V)')
+    vg=g['V_GS (V)'].values
+    i=np.abs(g['I_D (A)'].values)
+    if len(vg)<5:
+        print(f"RDSW={RDSW}: only {len(vg)} point(s), skipped (check the ID-VG export)")
+        continue
+
+    gm=np.gradient(i,vg)
+    idx_max=np.argmax(gm)
+    lo=max(idx_max-3,0)
+    slope,intercept=np.polyfit(vg[lo:idx_max+4],i[lo:idx_max+4],1)
+    v_t=-intercept/slope
+    ion=np.interp(1.1,vg,i)
+    ioff=np.interp(0,vg,i)
+    print(f"RDSW={RDSW} ohm.um: VT={v_t:.3f} V, ION={ion:.3e} A, IOFF={ioff:.3e} A")
+
+    ax[0].plot(vg,i,linewidth=1.5,label=f'RDSW={RDSW} ohm.um')
+    ax[1].semilogy(vg,np.maximum(i,1e-16),linewidth=1.5,label=f'RDSW={RDSW} ohm.um')
+
+ax[0].set_title(f'$I_D$-$V_{{GS}}$ (linear), $V_{{DS}}$={vds_used:g} V',fontweight='bold')
+ax[1].set_title(f'$I_D$-$V_{{GS}}$ (log), $V_{{DS}}$={vds_used:g} V',fontweight='bold')
+for a in ax[:2]:
+    a.set_xlabel('$V_{GS}$ (V)')
+    a.set_ylabel('$I_D$ (A)')
+    a.grid(True,linestyle='--',alpha=0.6)
+    a.legend(fontsize=9)
+
+for RDSW,group in df.groupby('RDSW (ohm.um)'):
+    group=group.sort_values('V_DS (V)')
+    ax[2].plot(group['V_DS (V)'],np.abs(group['I_D (A)']),linewidth=1.5,label=f'RDSW={RDSW} ohm.um')
+ax[2].set_title(f'$I_D$-$V_{{DS}}$, $V_{{GS}}$={vgs_used:g} V',fontsize=14,fontweight='bold')
+ax[2].set_xlabel('$V_{DS}$ (V)',fontsize=12)
+ax[2].set_ylabel('$I_D$ (A)',fontsize=12)
+ax[2].legend(fontsize=10)
+ax[2].grid(True,linestyle='--',alpha=0.6)
+
+plt.tight_layout()
+plt.savefig('q5RDSW_id_vgs_id_vds.png',dpi=300)
+plt.show()

@@ -1,0 +1,85 @@
+"""
+S5 - Exp 1: variation of VTH0 (0.30 / 0.423 / 0.55 V)
+ID-VG at VDS = 0.4 V  and  ID-VD at VGS = 1.1 V
+"""
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+BASE = Path(r"C:\Users\NIRANJAN\Downloads\LTSPICE")
+F_TF = BASE / "q5_id_vgs_vth0.xlsx"      # ID-VG data
+F_OUT = Path(r"C:\Users\NIRANJAN\Downloads\LTSPICE\q5_id_vds_vth0.xlsx")   # ID-VD data (falls back to F_TF if missing)
+
+# column names - change here if your Excel headers differ
+VTH0, VGS, VDS, ID = "Vth0 (V)", "V_GS (V)", "V_DS (V)", "I_D (A)"
+VDD, VDS_TF, VGS_OUT, ICC = 1.1, 0.4, 1.1, 1e-6
+
+tf = pd.read_excel(F_TF)
+out = pd.read_excel(F_OUT if F_OUT.exists() else F_TF)
+print(tf.columns.tolist())
+
+# keep only the bias points asked in the handout
+tf = tf[np.isclose(tf[VDS], VDS_TF)]
+out = out[np.isclose(out[VGS], VGS_OUT)]
+
+
+def vth_gmmax(vg, i):
+    """Linear extrapolation at the max-gm point."""
+    gm = np.gradient(i, vg)
+    k = int(np.argmax(gm))
+    lo, hi = max(k - 3, 0), min(k + 4, len(vg))
+    slope, icpt = np.polyfit(vg[lo:hi], i[lo:hi], 1)
+    return -icpt / slope
+
+
+def vth_cc(vg, i, icc=ICC):
+    """VTH at constant current ICC (log interpolation)."""
+    if i.max() < icc or i.min() > icc:
+        return np.nan
+    return float(np.interp(np.log(icc), np.log(np.maximum(i, 1e-30)), vg))
+
+
+vals = sorted(tf[VTH0].unique())
+colors = plt.get_cmap("viridis")(np.linspace(0, 0.9, len(vals)))
+fig, ax = plt.subplots(1, 3, figsize=(18, 5.5))
+rows = []
+
+for c, v in zip(colors, vals):
+    lab = f"VTH0 = {v:g} V"
+
+    g = tf[tf[VTH0] == v].sort_values(VGS)
+    vg, i = g[VGS].to_numpy(float), np.abs(g[ID].to_numpy(float))
+    ax[0].plot(vg, i, color=c, lw=1.6, label=lab)
+    ax[1].semilogy(vg, np.maximum(i, 1e-16), color=c, lw=1.6, label=lab)
+
+    rows.append({
+        "VTH0 (V)": v,
+        "VTH_gmmax (V)": vth_gmmax(vg, i),
+        "VTH_const-I (V)": vth_cc(vg, i),
+        "ION (A) @VGS=1.1V": float(np.interp(VDD, vg, i)),
+        "IOFF (A) @VGS=0": float(np.interp(0.0, vg, i)),
+    })
+
+    o = out[out[VTH0] == v].sort_values(VDS)
+    ax[2].plot(o[VDS], np.abs(o[ID]), color=c, lw=1.6, label=lab)
+
+ax[0].set(title=r"$I_D$-$V_G$ (linear), $V_{DS}$=0.4 V",
+          xlabel=r"$V_{GS}$ (V)", ylabel=r"$I_D$ (A)")
+ax[1].set(title=r"$I_D$-$V_G$ (log), $V_{DS}$=0.4 V",
+          xlabel=r"$V_{GS}$ (V)", ylabel=r"$I_D$ (A)", ylim=(1e-12, None))
+ax[2].set(title=r"$I_D$-$V_D$, $V_{GS}$=1.1 V",
+          xlabel=r"$V_{DS}$ (V)", ylabel=r"$I_D$ (A)")
+for a in ax:
+    a.grid(True, ls="--", alpha=0.5)
+    a.legend(fontsize=9)
+
+fig.suptitle("Exp 1: variation of VTH0", fontweight="bold")
+fig.tight_layout()
+fig.savefig(BASE / "q5_vth0.png", dpi=300)
+plt.show()
+
+table = pd.DataFrame(rows)
+print(table.to_string(index=False, float_format=lambda x: f"{x:.4g}"))
+table.to_csv(BASE / "q5_vth0_summary.csv", index=False)
