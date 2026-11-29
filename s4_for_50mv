@@ -1,0 +1,62 @@
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Read Excel data
+df = pd.read_excel(r'C:\Users\NIRANJAN\Downloads\LTSPICE\s4_id_vgs_vds_50mV.xlsx')
+
+print(df.columns.tolist())
+
+# Current columns for the three cases
+current_columns = [
+    'I_D default (A)',
+    'I_D ua=ub=0 (A)',
+    'I_D vsat x100 (A)'
+]
+
+fig, ax = plt.subplots(figsize=(10, 6))
+
+# Process each drain voltage
+for vds in sorted(df['V_DS (V)'].unique()):
+
+    data = df[df['V_DS (V)'] == vds]
+    data = data.sort_values('V_GS (V)')
+
+    vgs = data['V_GS (V)'].to_numpy()
+
+    for col in current_columns:
+
+        current = data[col].to_numpy()
+
+        ax.plot(vgs, current, linewidth=1,
+                label=f'VDS = {vds} V, {col}')
+
+        # Estimate threshold voltage
+        gm = np.gradient(current, vgs)
+        peak = np.argmax(gm)
+
+        start = max(0, peak - 3)
+        end = min(len(vgs), peak + 4)
+
+        slope, intercept = np.polyfit(
+            vgs[start:end],
+            current[start:end],
+            1
+        )
+
+        vt = -intercept / slope
+
+        print(f'{col}, VDS = {vds} V, VT = {vt:.3f} V')
+
+# Graph formatting
+ax.set_title('Transfer Characteristics', fontweight='bold')
+ax.set_xlabel('VGS (V)')
+ax.set_ylabel('ID (A)')
+ax.grid(True, linestyle='--', alpha=0.6)
+ax.legend(fontsize=9)
+
+plt.tight_layout()
+plt.savefig('s4_50mv' \
+'_V.png', dpi=300)
+plt.show()
